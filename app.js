@@ -9,7 +9,7 @@ import {
   getBookmarksByBook,
   updateBookmarkName,
   deleteBookmark
-} from './db.js?v=4';
+} from './db.js?v=5';
 
 const STORAGE_KEY = 'tom_playback_state';
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * 112; // 703.71675...
@@ -52,6 +52,7 @@ const els = {
   installBanner: document.getElementById('install-banner'),
   installBtn: document.getElementById('install-btn'),
   dismissInstallBtn: document.getElementById('dismiss-install-btn'),
+  globalImportBanner: document.getElementById('global-import-banner'),
 
   emptyState: document.getElementById('empty-state'),
   emptyUploadBtn: document.getElementById('empty-upload-btn'),
@@ -1006,38 +1007,47 @@ function closeBookmarkModal() {
 
 /* ---------- Book & Bookmark Actions ---------- */
 
-function probeAudioDuration(file) {
-  return new Promise((resolve) => {
-    const tempAudio = document.createElement('audio');
-    const url = URL.createObjectURL(file);
-    let settled = false;
+const AUDIO_EXT_REGEX = /\.(mp3|m4a|m4b|aac|ogg|wav|flac|opus|mpga|mp4)$/i;
 
-    const finish = (dur) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      tempAudio.removeAttribute('src');
-      tempAudio.load();
-      URL.revokeObjectURL(url);
-      resolve(Number.isFinite(dur) && dur > 0 ? dur : 0);
-    };
+function isAudioCandidate(file) {
+  const name = String(file?.name || '').toLowerCase();
+  const type = String(file?.type || '').toLowerCase();
+  if (type.startsWith('image/') || type.startsWith('text/') || type === 'application/pdf') {
+    return false;
+  }
+  if (type.startsWith('video/') && !AUDIO_EXT_REGEX.test(name)) {
+    return false;
+  }
+  return (
+    type.startsWith('audio/') ||
+    type === '' ||
+    type === 'application/octet-stream' ||
+    AUDIO_EXT_REGEX.test(name)
+  );
+}
 
-    const timer = setTimeout(() => finish(0), 5000);
-    tempAudio.preload = 'metadata';
-    tempAudio.onloadedmetadata = () => finish(tempAudio.duration);
-    tempAudio.onerror = () => finish(0);
-    tempAudio.src = url;
-  });
+function setImportProgress(text) {
+  const visible = Boolean(text);
+  els.importStatus.hidden = !visible;
+  els.importStatus.textContent = text || '';
+  els.globalImportBanner.hidden = !visible;
+  els.globalImportBanner.textContent = text || '';
 }
 
 async function handleFilesSelected(fileList) {
-  const files = Array.from(fileList || []).filter((f) => {
-    const lower = (f.name || '').toLowerCase();
-    return f.type.startsWith('audio/') || lower.endsWith('.mp3') || lower.endsWith('.m4a') || lower.endsWith('.m4b');
-  });
+  const rawFiles = Array.from(fileList || []);
+  const files = rawFiles.filter(isAudioCandidate);
 
   if (!files.length) {
+    els.fileInput.value = '';
     showToast('Моля, избери MP3 аудио файл.');
+    return;
+  }
+
+  const nonEmptyFiles = files.filter((f) => (Number(f.size) || 0) > 0);
+  if (!nonEmptyFiles.length) {
+    els.fileInput.value = '';
+    showToast('Файлът е празен (0 B). Опитай да го избереш през „Моите файлове“.');
     return;
   }
 
@@ -1046,33 +1056,29 @@ async function handleFilesSelected(fileList) {
     navigator.storage.persist().catch(() => {});
   }
 
-  els.importStatus.hidden = false;
   let firstImported = null;
   let importedCount = 0;
 
   try {
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      els.importStatus.textContent = files.length > 1
-        ? `Запазване ${i + 1} от ${files.length}: ${file.name}…`
-        : `Запазване на ${file.name}…`;
+    for (let i = 0; i < nonEmptyFiles.length; i++) {
+      const file = nonEmptyFiles[i];
+      const sizeText = formatFileSize(file.size);
+      setImportProgress(
+        nonEmptyFiles.length > 1
+          ? `Запазване ${i + 1} от ${nonEmptyFiles.length}: ${file.name} (${sizeText})…`
+          : `Запазване: ${file.name} (${sizeText})…`
+      );
 
-      const duration = await probeAudioDuration(file);
-      let storedBlob = file;
-      try {
-        const buf = await file.arrayBuffer();
-        storedBlob = new Blob([buf], { type: file.type || 'audio/mpeg' });
-      } catch {
-        // Fallback to raw File if memory pressure prevents copying bytes
-      }
+      // Single-pass save directly to OPFS (or IDB Blob fallback).
+      // Duration is populated cleanly once loadedmetadata fires on the stored file.
       const record = await addBook({
         id: generateId('book'),
         title: cleanTitleFromFilename(file.name),
         fileName: file.name,
         fileSize: file.size,
         mimeType: file.type || 'audio/mpeg',
-        duration,
-        blob: storedBlob
+        duration: 0,
+        blob: file
       });
 
       if (!firstImported) firstImported = record;
@@ -1091,11 +1097,11 @@ async function handleFilesSelected(fileList) {
         : `Добавени ${importedCount} книги`);
     }
   } catch (err) {
-    console.error(err);
-    showToast('Неуспешно запазване на файла. Провери свободното място.');
+    console.error('Import error:', err);
+    const reason = err?.name || 'грешка';
+    showToast(`Неуспешно запазване (${reason}). Провери свободното място.`);
   } finally {
-    els.importStatus.hidden = true;
-    els.importStatus.textContent = '';
+    setImportProgress('');
     els.fileInput.value = '';
   }
 }
@@ -1189,9 +1195,15 @@ async function handleDeleteBookmark(bookmarkId) {
 /* ---------- Events ---------- */
 
 function bindEvents() {
-  // Primary upload triggers
-  els.emptyUploadBtn.addEventListener('click', () => els.fileInput.click());
-  els.libraryUploadBtn.addEventListener('click', () => els.fileInput.click());
+  // Primary upload triggers (native <label for="file-input"> handles touch/click reliably on Samsung/Android)
+  const triggerKeyboardUpload = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      els.fileInput.click();
+    }
+  };
+  els.emptyUploadBtn.addEventListener('keydown', triggerKeyboardUpload);
+  els.libraryUploadBtn.addEventListener('keydown', triggerKeyboardUpload);
   els.fileInput.addEventListener('change', (e) => handleFilesSelected(e.target.files));
 
   // Header navigation
@@ -1383,6 +1395,12 @@ function registerServiceWorker() {
 }
 
 async function init() {
+  // On Android / Samsung One UI, removing `accept` forces the full My Files picker
+  // instead of the restricted Sound Picker that grays out MP3 files or returns 0-byte URIs.
+  if (/Android/i.test(navigator.userAgent)) {
+    els.fileInput.removeAttribute('accept');
+  }
+
   els.dialProgress.style.strokeDasharray = DIAL_CIRCUMFERENCE.toFixed(2);
   els.dialProgress.style.strokeDashoffset = DIAL_CIRCUMFERENCE.toFixed(2);
 

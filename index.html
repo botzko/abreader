@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <div class="app-shell">
@@ -59,6 +59,9 @@
       </div>
     </div>
 
+    <!-- Global Import Progress Banner (visible from both Empty State and Library) -->
+    <div id="global-import-banner" class="global-import-banner" role="status" aria-live="polite" hidden></div>
+
     <!-- Main Stage -->
     <main class="main-area">
       <!-- Empty State -->
@@ -74,14 +77,14 @@
         <h1 class="empty-title">Твоята библиотека е празна</h1>
         <p class="empty-copy">Качи MP3 аудиокнига от устройството си. Тя остава запазена офлайн и винаги помни докъде си стигнал.</p>
 
-        <button type="button" id="empty-upload-btn" class="btn-primary">
+        <label for="file-input" id="empty-upload-btn" class="btn-primary" role="button" tabindex="0">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 16V4"/>
             <path d="M7 9l5-5 5 5"/>
             <path d="M4 20h16"/>
           </svg>
           <span>Избери MP3 книга</span>
-        </button>
+        </label>
 
         <p class="empty-hint">Възпроизвеждането продължава и при изключен екран.</p>
       </section>
@@ -173,8 +176,8 @@
       </section>
     </main>
 
-    <!-- Hidden File Picker -->
-    <input type="file" id="file-input" accept="audio/mpeg,audio/mp3,.mp3,audio/*" multiple hidden>
+    <!-- Visually Hidden File Picker (never display:none for Samsung/One UI reliability) -->
+    <input type="file" id="file-input" class="sr-only" accept=".mp3,audio/*" multiple>
 
     <!-- Backdrop for Bottom Sheets & Modal -->
     <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
@@ -192,12 +195,12 @@
       </div>
 
       <div class="sheet-body">
-        <button type="button" id="library-upload-btn" class="btn-primary btn-full">
+        <label for="file-input" id="library-upload-btn" class="btn-primary btn-full" role="button" tabindex="0">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14"/>
           </svg>
           <span>Добави MP3 книга</span>
-        </button>
+        </label>
 
         <p id="import-status" class="import-status" role="status" aria-live="polite" hidden></p>
 
@@ -268,6 +271,6 @@
     <audio id="audio-player" preload="metadata" playsinline></audio>
   </div>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

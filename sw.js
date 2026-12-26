@@ -1,10 +1,10 @@
-const CACHE_NAME = 'tom-shell-v4';
+const CACHE_NAME = 'tom-shell-v5';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=4',
-  './db.js?v=4',
-  './app.js?v=4',
+  './styles.css?v=5',
+  './db.js?v=5',
+  './app.js?v=5',
   './manifest.json',
   './icons/favicon.svg',
   './icons/icon-192.png',

@@ -4,8 +4,72 @@ const DB_VERSION = 1;
 const STORE_BOOKS = 'books';
 const STORE_AUDIO = 'audioFiles';
 const STORE_BOOKMARKS = 'bookmarks';
+const OPFS_DIR_NAME = 'audiobooks';
 
 let dbPromise = null;
+
+async function getOPFSAudioDir(create = false) {
+  if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
+    return null;
+  }
+  try {
+    const root = await navigator.storage.getDirectory();
+    return await root.getDirectoryHandle(OPFS_DIR_NAME, { create });
+  } catch {
+    return null;
+  }
+}
+
+async function saveAudioToOPFS(id, blob) {
+  if (!id || !blob) return false;
+  let writable = null;
+  try {
+    const dir = await getOPFSAudioDir(true);
+    if (!dir) return false;
+    const handle = await dir.getFileHandle(id, { create: true });
+    if (typeof handle.createWritable !== 'function') return false;
+    writable = await handle.createWritable();
+    if (typeof blob.stream === 'function' && typeof ReadableStream !== 'undefined') {
+      await blob.stream().pipeTo(writable);
+      writable = null;
+    } else {
+      await writable.write(blob);
+      await writable.close();
+      writable = null;
+    }
+    return true;
+  } catch (err) {
+    console.warn('OPFS save unavailable, falling back to IndexedDB:', err);
+    if (writable && typeof writable.abort === 'function') {
+      await writable.abort().catch(() => {});
+    }
+    await deleteAudioFromOPFS(id);
+    return false;
+  }
+}
+
+async function getAudioFromOPFS(id) {
+  if (!id) return null;
+  try {
+    const dir = await getOPFSAudioDir(false);
+    if (!dir) return null;
+    const handle = await dir.getFileHandle(id, { create: false });
+    return await handle.getFile();
+  } catch {
+    return null;
+  }
+}
+
+async function deleteAudioFromOPFS(id) {
+  if (!id) return;
+  try {
+    const dir = await getOPFSAudioDir(false);
+    if (!dir) return;
+    await dir.removeEntry(id);
+  } catch {
+    // Entry missing or OPFS unavailable
+  }
+}
 
 export function openDB() {
   if (typeof indexedDB === 'undefined') {
@@ -74,6 +138,8 @@ function requestToPromise(request) {
 export async function addBook({ id, title, fileName, fileSize, mimeType, duration, blob }) {
   const db = await openDB();
   const now = Date.now();
+  const savedInOPFS = await saveAudioToOPFS(id, blob);
+
   const bookRecord = {
     id,
     title,
@@ -83,8 +149,16 @@ export async function addBook({ id, title, fileName, fileSize, mimeType, duratio
     duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
     currentTime: 0,
     addedAt: now,
-    lastPlayedAt: now
+    lastPlayedAt: now,
+    storage: savedInOPFS ? 'opfs' : 'idb'
   };
+
+  if (savedInOPFS) {
+    const tx = db.transaction([STORE_BOOKS], 'readwrite');
+    tx.objectStore(STORE_BOOKS).put(bookRecord);
+    await waitForTransaction(tx);
+    return bookRecord;
+  }
 
   const tx = db.transaction([STORE_BOOKS, STORE_AUDIO], 'readwrite');
   tx.objectStore(STORE_BOOKS).put(bookRecord);
@@ -115,6 +189,9 @@ export async function getBook(id) {
 
 export async function getBookBlob(id) {
   if (!id) return null;
+  const opfsFile = await getAudioFromOPFS(id);
+  if (opfsFile) return opfsFile;
+
   const db = await openDB();
   const tx = db.transaction(STORE_AUDIO, 'readonly');
   const record = await requestToPromise(tx.objectStore(STORE_AUDIO).get(id));
@@ -139,6 +216,8 @@ export async function updateBookFields(id, patch) {
 
 export async function deleteBook(id) {
   if (!id) return;
+  await deleteAudioFromOPFS(id);
+
   const db = await openDB();
   const tx = db.transaction([STORE_BOOKS, STORE_AUDIO, STORE_BOOKMARKS], 'readwrite');
   tx.objectStore(STORE_BOOKS).delete(id);
