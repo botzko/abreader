@@ -9,7 +9,7 @@ import {
   getBookmarksByBook,
   updateBookmarkName,
   deleteBookmark
-} from './db.js?v=5';
+} from './db.js?v=6';
 
 const STORAGE_KEY = 'tom_playback_state';
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * 112; // 703.71675...
@@ -24,6 +24,7 @@ const state = {
   audioObjectUrl: null,
   isRestoring: false,
   isScrubbing: false,
+  isImporting: false,
   pendingSeekTime: null,
   lastLsSaveAt: 0,
   lastIdbSaveAt: 0,
@@ -73,7 +74,6 @@ const els = {
   lastBookmarkPill: document.getElementById('last-bookmark-pill'),
   lastBookmarkPillText: document.getElementById('last-bookmark-pill-text'),
 
-  fileInput: document.getElementById('file-input'),
   backdrop: document.getElementById('sheet-backdrop'),
 
   librarySheet: document.getElementById('library-sheet'),
@@ -1034,19 +1034,58 @@ function setImportProgress(text) {
   els.globalImportBanner.textContent = text || '';
 }
 
+function setupFileInput(input) {
+  if (!input) return;
+
+  // On Android / Samsung One UI, removing `accept` forces the full My Files picker
+  // instead of the restricted Sound Picker that grays out MP3 files or returns 0-byte URIs.
+  if (/Android/i.test(navigator.userAgent)) {
+    input.removeAttribute('accept');
+  }
+
+  input.addEventListener('change', () => {
+    const picked = Array.from(input.files || []);
+    const parent = input.parentNode;
+
+    // Synchronously swap in a brand-new <input type="file"> so the 2nd, 3rd, and Nth
+    // selection ALWAYS works reliably on Samsung One UI / Android Chrome / WebAPK.
+    if (parent) {
+      const fresh = document.createElement('input');
+      fresh.type = 'file';
+      fresh.className = 'file-input-overlay';
+      fresh.multiple = true;
+      const ariaLabel = input.getAttribute('aria-label');
+      if (ariaLabel) fresh.setAttribute('aria-label', ariaLabel);
+      if (!/Android/i.test(navigator.userAgent)) {
+        const accept = input.getAttribute('accept');
+        if (accept) fresh.setAttribute('accept', accept);
+      }
+      parent.replaceChild(fresh, input);
+      setupFileInput(fresh);
+    }
+
+    if (picked.length > 0) {
+      handleFilesSelected(picked);
+    }
+  });
+}
+
 async function handleFilesSelected(fileList) {
+  if (state.isImporting) {
+    showToast('Изчакай да завърши текущото запазване…');
+    return;
+  }
+
   const rawFiles = Array.from(fileList || []);
   const files = rawFiles.filter(isAudioCandidate);
 
   if (!files.length) {
-    els.fileInput.value = '';
     showToast('Моля, избери MP3 аудио файл.');
     return;
   }
 
   const nonEmptyFiles = files.filter((f) => (Number(f.size) || 0) > 0);
   if (!nonEmptyFiles.length) {
-    els.fileInput.value = '';
     showToast('Файлът е празен (0 B). Опитай да го избереш през „Моите файлове“.');
     return;
   }
@@ -1058,6 +1097,7 @@ async function handleFilesSelected(fileList) {
 
   let firstImported = null;
   let importedCount = 0;
+  state.isImporting = true;
 
   try {
     for (let i = 0; i < nonEmptyFiles.length; i++) {
@@ -1101,8 +1141,8 @@ async function handleFilesSelected(fileList) {
     const reason = err?.name || 'грешка';
     showToast(`Неуспешно запазване (${reason}). Провери свободното място.`);
   } finally {
+    state.isImporting = false;
     setImportProgress('');
-    els.fileInput.value = '';
   }
 }
 
@@ -1195,16 +1235,8 @@ async function handleDeleteBookmark(bookmarkId) {
 /* ---------- Events ---------- */
 
 function bindEvents() {
-  // Primary upload triggers (native <label for="file-input"> handles touch/click reliably on Samsung/Android)
-  const triggerKeyboardUpload = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      els.fileInput.click();
-    }
-  };
-  els.emptyUploadBtn.addEventListener('keydown', triggerKeyboardUpload);
-  els.libraryUploadBtn.addEventListener('keydown', triggerKeyboardUpload);
-  els.fileInput.addEventListener('change', (e) => handleFilesSelected(e.target.files));
+  // Direct full-cover <input type="file"> overlays inside each upload button
+  document.querySelectorAll('.file-input-overlay').forEach(setupFileInput);
 
   // Header navigation
   els.openLibraryBtn.addEventListener('click', () => openSheet('library-sheet', els.openLibraryBtn));
@@ -1395,12 +1427,6 @@ function registerServiceWorker() {
 }
 
 async function init() {
-  // On Android / Samsung One UI, removing `accept` forces the full My Files picker
-  // instead of the restricted Sound Picker that grays out MP3 files or returns 0-byte URIs.
-  if (/Android/i.test(navigator.userAgent)) {
-    els.fileInput.removeAttribute('accept');
-  }
-
   els.dialProgress.style.strokeDasharray = DIAL_CIRCUMFERENCE.toFixed(2);
   els.dialProgress.style.strokeDashoffset = DIAL_CIRCUMFERENCE.toFixed(2);
 

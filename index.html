@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div class="app-shell">
@@ -77,14 +77,15 @@
         <h1 class="empty-title">Твоята библиотека е празна</h1>
         <p class="empty-copy">Качи MP3 аудиокнига от устройството си. Тя остава запазена офлайн и винаги помни докъде си стигнал.</p>
 
-        <label for="file-input" id="empty-upload-btn" class="btn-primary" role="button" tabindex="0">
+        <div id="empty-upload-btn" class="btn-primary upload-trigger">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 16V4"/>
             <path d="M7 9l5-5 5 5"/>
             <path d="M4 20h16"/>
           </svg>
           <span>Избери MP3 книга</span>
-        </label>
+          <input type="file" class="file-input-overlay" accept=".mp3,audio/*" multiple aria-label="Избери MP3 книга">
+        </div>
 
         <p class="empty-hint">Възпроизвеждането продължава и при изключен екран.</p>
       </section>
@@ -176,9 +177,6 @@
       </section>
     </main>
 
-    <!-- Visually Hidden File Picker (never display:none for Samsung/One UI reliability) -->
-    <input type="file" id="file-input" class="sr-only" accept=".mp3,audio/*" multiple>
-
     <!-- Backdrop for Bottom Sheets & Modal -->
     <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
 
@@ -195,12 +193,13 @@
       </div>
 
       <div class="sheet-body">
-        <label for="file-input" id="library-upload-btn" class="btn-primary btn-full" role="button" tabindex="0">
+        <div id="library-upload-btn" class="btn-primary btn-full upload-trigger">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14"/>
           </svg>
           <span>Добави MP3 книга</span>
-        </label>
+          <input type="file" class="file-input-overlay" accept=".mp3,audio/*" multiple aria-label="Добави MP3 книга">
+        </div>
 
         <p id="import-status" class="import-status" role="status" aria-live="polite" hidden></p>
 
@@ -271,6 +270,6 @@
     <audio id="audio-player" preload="metadata" playsinline></audio>
   </div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
