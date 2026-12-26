@@ -9,7 +9,7 @@ import {
   getBookmarksByBook,
   updateBookmarkName,
   deleteBookmark
-} from './db.js?v=7';
+} from './db.js?v=8';
 
 const STORAGE_KEY = 'tom_playback_state';
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * 112; // 703.71675...
@@ -1034,6 +1034,23 @@ function setImportProgress(text) {
   els.globalImportBanner.textContent = text || '';
 }
 
+function replaceFileInputNode(oldInput) {
+  const parent = oldInput?.parentNode;
+  if (!parent) return;
+  const fresh = document.createElement('input');
+  fresh.type = 'file';
+  fresh.className = 'file-input-overlay';
+  fresh.multiple = true;
+  const ariaLabel = oldInput.getAttribute('aria-label');
+  if (ariaLabel) fresh.setAttribute('aria-label', ariaLabel);
+  if (!/Android/i.test(navigator.userAgent)) {
+    const accept = oldInput.getAttribute('accept');
+    if (accept) fresh.setAttribute('accept', accept);
+  }
+  parent.replaceChild(fresh, oldInput);
+  setupFileInput(fresh);
+}
+
 function setupFileInput(input) {
   if (!input) return;
 
@@ -1045,28 +1062,16 @@ function setupFileInput(input) {
 
   input.addEventListener('change', () => {
     const picked = Array.from(input.files || []);
-    const parent = input.parentNode;
-
-    // Synchronously swap in a brand-new <input type="file"> so the 2nd, 3rd, and Nth
-    // selection ALWAYS works reliably on Samsung One UI / Android Chrome / WebAPK.
-    if (parent) {
-      const fresh = document.createElement('input');
-      fresh.type = 'file';
-      fresh.className = 'file-input-overlay';
-      fresh.multiple = true;
-      const ariaLabel = input.getAttribute('aria-label');
-      if (ariaLabel) fresh.setAttribute('aria-label', ariaLabel);
-      if (!/Android/i.test(navigator.userAgent)) {
-        const accept = input.getAttribute('accept');
-        if (accept) fresh.setAttribute('accept', accept);
-      }
-      parent.replaceChild(fresh, input);
-      setupFileInput(fresh);
+    if (!picked.length) {
+      replaceFileInputNode(input);
+      return;
     }
 
-    if (picked.length > 0) {
-      handleFilesSelected(picked);
-    }
+    // Keep `input` attached in DOM while reading its files so Android's File bridge
+    // is never severed mid-read; replace it with a pristine input AFTER saving completes.
+    handleFilesSelected(picked).finally(() => {
+      replaceFileInputNode(input);
+    });
   });
 }
 
@@ -1103,14 +1108,11 @@ async function handleFilesSelected(fileList) {
     for (let i = 0; i < nonEmptyFiles.length; i++) {
       const file = nonEmptyFiles[i];
       const sizeText = formatFileSize(file.size);
-      setImportProgress(
-        nonEmptyFiles.length > 1
-          ? `Запазване ${i + 1} от ${nonEmptyFiles.length}: ${file.name} (${sizeText})…`
-          : `Запазване: ${file.name} (${sizeText})…`
-      );
+      const prefix = nonEmptyFiles.length > 1
+        ? `Запазване ${i + 1}/${nonEmptyFiles.length}: ${file.name}`
+        : `Запазване: ${file.name}`;
+      setImportProgress(`${prefix} (${sizeText})…`);
 
-      // Single-pass save directly to OPFS (or IDB Blob fallback).
-      // Duration is populated cleanly once loadedmetadata fires on the stored file.
       const record = await addBook({
         id: generateId('book'),
         title: cleanTitleFromFilename(file.name),
@@ -1118,7 +1120,13 @@ async function handleFilesSelected(fileList) {
         fileSize: file.size,
         mimeType: file.type || 'audio/mpeg',
         duration: 0,
-        blob: file
+        blob: file,
+        onProgress: (written, total) => {
+          const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+          setImportProgress(
+            `${prefix} — ${pct}% (${formatFileSize(written)} / ${formatFileSize(total)})`
+          );
+        }
       });
 
       if (!firstImported) firstImported = record;
@@ -1127,11 +1135,11 @@ async function handleFilesSelected(fileList) {
 
     state.books = await getAllBooks();
     updateHeaderBadges();
+    renderBooksList();
+    closeAllSheets({ restoreFocus: false });
 
     if (firstImported) {
       await loadBook(firstImported, { autoPlay: false });
-      renderBooksList();
-      closeAllSheets({ restoreFocus: false });
       showToast(importedCount === 1
         ? `Добавена: „${firstImported.title}“`
         : `Добавени ${importedCount} книги`);

@@ -5,8 +5,30 @@ const STORE_BOOKS = 'books';
 const STORE_AUDIO = 'audioFiles';
 const STORE_BOOKMARKS = 'bookmarks';
 const OPFS_DIR_NAME = 'audiobooks';
+const OPFS_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB chunks for smooth mobile writes
+const OPFS_OP_TIMEOUT_MS = 15000;
 
 let dbPromise = null;
+
+function withTimeout(promise, ms, label = 'TimeoutError') {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const err = new Error(`Операцията отне твърде дълго (${label}).`);
+      err.name = 'TimeoutError';
+      reject(err);
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 async function getOPFSAudioDir(create = false) {
   if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
@@ -20,23 +42,43 @@ async function getOPFSAudioDir(create = false) {
   }
 }
 
-async function saveAudioToOPFS(id, blob) {
+async function saveAudioToOPFS(id, blob, onProgress) {
   if (!id || !blob) return false;
   let writable = null;
   try {
-    const dir = await getOPFSAudioDir(true);
+    const dir = await withTimeout(getOPFSAudioDir(true), OPFS_OP_TIMEOUT_MS, 'opfs-dir');
     if (!dir) return false;
-    const handle = await dir.getFileHandle(id, { create: true });
+    const handle = await withTimeout(dir.getFileHandle(id, { create: true }), OPFS_OP_TIMEOUT_MS, 'opfs-handle');
     if (typeof handle.createWritable !== 'function') return false;
-    writable = await handle.createWritable();
-    if (typeof blob.stream === 'function' && typeof ReadableStream !== 'undefined') {
-      await blob.stream().pipeTo(writable);
+    writable = await withTimeout(handle.createWritable(), OPFS_OP_TIMEOUT_MS, 'opfs-writable');
+
+    const totalSize = Number(blob.size) || 0;
+    if (totalSize === 0) {
+      await writable.abort().catch(() => {});
       writable = null;
-    } else {
-      await writable.write(blob);
-      await writable.close();
-      writable = null;
+      await deleteAudioFromOPFS(id);
+      return false;
     }
+
+    let offset = 0;
+    while (offset < totalSize) {
+      const end = Math.min(offset + OPFS_CHUNK_BYTES, totalSize);
+      const chunkBuf = await withTimeout(
+        blob.slice(offset, end).arrayBuffer(),
+        OPFS_OP_TIMEOUT_MS,
+        'read-chunk'
+      );
+      await withTimeout(writable.write(chunkBuf), OPFS_OP_TIMEOUT_MS, 'write-chunk');
+      offset = end;
+      if (typeof onProgress === 'function') {
+        onProgress(offset, totalSize);
+      }
+      // Yield to UI thread after each chunk so Android/Samsung never freezes
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    await withTimeout(writable.close(), OPFS_OP_TIMEOUT_MS, 'opfs-close');
+    writable = null;
     return true;
   } catch (err) {
     console.warn('OPFS save unavailable, falling back to IndexedDB:', err);
@@ -135,10 +177,10 @@ function requestToPromise(request) {
   });
 }
 
-export async function addBook({ id, title, fileName, fileSize, mimeType, duration, blob }) {
+export async function addBook({ id, title, fileName, fileSize, mimeType, duration, blob, onProgress }) {
   const db = await openDB();
   const now = Date.now();
-  const savedInOPFS = await saveAudioToOPFS(id, blob);
+  const savedInOPFS = await saveAudioToOPFS(id, blob, onProgress);
 
   const bookRecord = {
     id,

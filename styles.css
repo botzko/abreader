@@ -47,9 +47,8 @@ body {
   padding: 0;
   height: 100%;
   overflow-x: clip;
-  overflow-y: hidden;
-  overscroll-behavior: none;
-  touch-action: none;
+  overscroll-behavior-y: auto;
+  touch-action: pan-y;
   background-color: var(--bg-ink);
   color: var(--text-paper);
   font-family: var(--font-body);
@@ -127,7 +126,7 @@ button {
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
-  touch-action: none;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   background-color: var(--bg-ink);
@@ -989,6 +988,15 @@ button {
   color: var(--accent-amber);
   font-size: 0.9rem;
   font-weight: 500;
+}
+
+.sheet-version {
+  margin: auto 0 0;
+  padding-top: var(--space-2);
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  opacity: 0.65;
 }
 
 /* Books List */
