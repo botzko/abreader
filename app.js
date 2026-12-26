@@ -9,7 +9,7 @@ import {
   getBookmarksByBook,
   updateBookmarkName,
   deleteBookmark
-} from './db.js?v=6';
+} from './db.js?v=7';
 
 const STORAGE_KEY = 'tom_playback_state';
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * 112; // 703.71675...
@@ -1363,6 +1363,18 @@ function bindEvents() {
   window.addEventListener('pagehide', () => persistCurrentProgress({ forceIdb: true }));
   window.addEventListener('beforeunload', () => persistCurrentProgress({ forceIdb: true }));
   document.addEventListener('freeze', () => persistCurrentProgress({ forceIdb: true }));
+
+  // Prevent pinch-zoom and trackpad zoom while allowing single-finger taps and vertical sheet scrolling
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) e.preventDefault();
+  }, { passive: false });
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
