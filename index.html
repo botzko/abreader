@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#12100E">
+  <meta name="description" content="Минималистичен четец за MP3 аудиокниги с отметки и автоматично запазване на позицията.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Том">
+  <meta name="mobile-web-app-capable" content="yes">
+
+  <title>Том — Аудиокниги</title>
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <button type="button" id="open-library-btn" class="bar-btn" aria-haspopup="dialog" aria-controls="library-sheet" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        <span class="bar-btn-label">Библиотека</span>
+        <span id="library-count" class="count-badge" hidden>0</span>
+      </button>
+
+      <span class="wordmark" aria-label="Том">Том</span>
+
+      <button type="button" id="open-bookmarks-btn" class="bar-btn bar-btn--end" aria-haspopup="dialog" aria-controls="bookmarks-sheet" aria-expanded="false">
+        <span class="bar-btn-label">Отметки</span>
+        <span id="bookmarks-count" class="count-badge" hidden>0</span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+        </svg>
+      </button>
+    </header>
+
+    <!-- PWA Install Banner (shown only on beforeinstallprompt) -->
+    <div id="install-banner" class="install-banner" role="region" aria-label="Инсталиране на приложението" hidden>
+      <p class="install-text">Инсталирай <strong>Том</strong> на екрана за бърз достъп офлайн.</p>
+      <div class="install-actions">
+        <button type="button" id="install-btn" class="btn-install">Инсталирай</button>
+        <button type="button" id="dismiss-install-btn" class="icon-btn" aria-label="Скрий предложението">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Stage -->
+    <main class="main-area">
+      <!-- Empty State -->
+      <section id="empty-state" class="empty-state" aria-label="Празна библиотека">
+        <div class="empty-emblem" aria-hidden="true">
+          <svg viewBox="0 0 120 120" fill="none">
+            <circle cx="60" cy="60" r="46" stroke="currentColor" stroke-opacity="0.16" stroke-width="2"/>
+            <path d="M60 14A46 46 0 1 1 21 84" stroke="var(--accent-amber)" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M44 41a2.5 2.5 0 0 1 2.5-2.5h27A2.5 2.5 0 0 1 76 41v42l-16-11-16 11V41z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <h1 class="empty-title">Твоята библиотека е празна</h1>
+        <p class="empty-copy">Качи MP3 аудиокнига от устройството си. Тя остава запазена офлайн и винаги помни докъде си стигнал.</p>
+
+        <button type="button" id="empty-upload-btn" class="btn-primary">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 16V4"/>
+            <path d="M7 9l5-5 5 5"/>
+            <path d="M4 20h16"/>
+          </svg>
+          <span>Избери MP3 книга</span>
+        </button>
+
+        <p class="empty-hint">Възпроизвеждането продължава и при изключен екран.</p>
+      </section>
+
+      <!-- Active Player View -->
+      <section id="player-view" class="player-view" aria-label="Слушане на аудиокнига" hidden>
+        <!-- Full-area tap target for Play / Pause -->
+        <button type="button" id="play-stage" class="play-stage" aria-label="Пусни или постави на пауза" aria-pressed="false">
+          <span class="tap-ripple" aria-hidden="true"></span>
+
+          <div class="book-heading">
+            <h1 id="book-title" class="book-title">Заглавие на книгата</h1>
+          </div>
+
+          <div class="dial-wrapper" aria-hidden="true">
+            <div id="dial-pulse" class="dial-pulse"></div>
+            <svg class="dial-svg" viewBox="0 0 260 260">
+              <circle class="dial-track" cx="130" cy="130" r="112"/>
+              <circle id="dial-progress" class="dial-progress" cx="130" cy="130" r="112" transform="rotate(-90 130 130)"/>
+            </svg>
+            <div class="dial-center">
+              <span class="dial-icon-wrap">
+                <svg id="play-icon" class="dial-icon" viewBox="0 0 24 24">
+                  <path d="M7 5v14l12-7z"/>
+                </svg>
+                <svg id="pause-icon" class="dial-icon" viewBox="0 0 24 24" hidden>
+                  <rect x="6" y="5" width="4" height="14" rx="1"/>
+                  <rect x="14" y="5" width="4" height="14" rx="1"/>
+                </svg>
+              </span>
+              <span id="play-state-label" class="play-state-label">Докосни за пускане</span>
+            </div>
+          </div>
+
+          <div class="time-readout">
+            <span id="current-time" class="current-time">00:00</span>
+            <span class="time-meta">
+              <span id="total-duration">00:00</span>
+              <span class="time-sep" aria-hidden="true">/</span>
+              <span id="progress-percent">0%</span>
+            </span>
+          </div>
+        </button>
+
+        <!-- Minimal Bottom Dock (isolated from play/pause stage) -->
+        <div class="bottom-dock">
+          <div class="scrubber-wrap">
+            <input type="range" id="progress-scrubber" class="progress-scrubber" min="0" max="100" step="0.1" value="0" aria-label="Позиция в книгата">
+          </div>
+
+          <button type="button" id="add-bookmark-btn" class="btn-bookmark-main">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+              <path d="M12 7v6M9 10h6"/>
+            </svg>
+            <span>Запази отметка</span>
+          </button>
+
+          <button type="button" id="last-bookmark-pill" class="last-bookmark-pill" hidden>
+            <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7v5l3 2"/>
+            </svg>
+            <span id="last-bookmark-pill-text" class="pill-text"></span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Hidden File Picker -->
+    <input type="file" id="file-input" accept="audio/mpeg,audio/mp3,.mp3,audio/*" multiple hidden>
+
+    <!-- Backdrop for Bottom Sheets & Modal -->
+    <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+
+    <!-- Library Bottom Sheet -->
+    <section id="library-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="library-sheet-title" aria-hidden="true" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 id="library-sheet-title" class="sheet-title">Библиотека</h2>
+        <button type="button" class="icon-btn" data-close-sheet="library-sheet" aria-label="Затвори библиотеката">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <button type="button" id="library-upload-btn" class="btn-primary btn-full">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <span>Добави MP3 книга</span>
+        </button>
+
+        <p id="import-status" class="import-status" role="status" aria-live="polite" hidden></p>
+
+        <ul id="books-list" class="books-list" aria-label="Запазени книги"></ul>
+      </div>
+    </section>
+
+    <!-- Bookmarks Bottom Sheet -->
+    <section id="bookmarks-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="bookmarks-sheet-title" aria-hidden="true" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 id="bookmarks-sheet-title" class="sheet-title">Отметки</h2>
+        <button type="button" class="icon-btn" data-close-sheet="bookmarks-sheet" aria-label="Затвори отметките">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <!-- Live delta from last saved bookmark -->
+        <div id="last-bookmark-summary" class="delta-card" aria-live="polite">
+          <span class="delta-label">От последната запазена отметка</span>
+          <strong id="delta-value" class="delta-value">—</strong>
+          <p id="delta-detail" class="delta-detail">Все още нямаш отметки за тази книга.</p>
+        </div>
+
+        <button type="button" id="sheet-add-bookmark-btn" class="btn-secondary btn-full">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <span>Нова отметка тук</span>
+        </button>
+
+        <ul id="bookmarks-list" class="bookmarks-list" aria-label="Списък с отметки"></ul>
+      </div>
+    </section>
+
+    <!-- Bookmark Create / Rename Modal -->
+    <div id="bookmark-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="bookmark-modal-title" aria-hidden="true" hidden>
+      <form id="bookmark-form" class="modal-card">
+        <div class="modal-header">
+          <h2 id="bookmark-modal-title" class="modal-title">Нова отметка</h2>
+          <span id="modal-timestamp" class="modal-timestamp">00:00</span>
+        </div>
+
+        <label for="bookmark-name-input" class="field-label">Име на отметката</label>
+        <input
+          type="text"
+          id="bookmark-name-input"
+          class="text-input"
+          maxlength="80"
+          autocomplete="off"
+          placeholder="Например: Глава 3 — разговорът"
+        >
+
+        <div class="modal-actions">
+          <button type="button" id="bookmark-cancel-btn" class="btn-secondary">Отказ</button>
+          <button type="submit" id="bookmark-save-btn" class="btn-primary">Запази</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Native Audio Engine -->
+    <audio id="audio-player" preload="metadata" playsinline></audio>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
