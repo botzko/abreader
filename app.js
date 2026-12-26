@@ -9,7 +9,7 @@ import {
   getBookmarksByBook,
   updateBookmarkName,
   deleteBookmark
-} from './db.js?v=3';
+} from './db.js?v=4';
 
 const STORAGE_KEY = 'tom_playback_state';
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * 112; // 703.71675...
@@ -29,6 +29,8 @@ const state = {
   lastIdbSaveAt: 0,
   confirmDeleteBookId: null,
   confirmDeleteTimer: null,
+  dockOpen: false,
+  dockCloseTimer: null,
   openSheetId: null,
   lastSheetOpener: null,
   modalMode: null, // 'create' | 'rename'
@@ -62,6 +64,9 @@ const els = {
   totalDuration: document.getElementById('total-duration'),
   progressPercent: document.getElementById('progress-percent'),
 
+  dockToggleBtn: document.getElementById('dock-toggle-btn'),
+  dockCloseBtn: document.getElementById('dock-close-btn'),
+  bottomDockPanel: document.getElementById('bottom-dock-panel'),
   scrubber: document.getElementById('progress-scrubber'),
   addBookmarkBtn: document.getElementById('add-bookmark-btn'),
   lastBookmarkPill: document.getElementById('last-bookmark-pill'),
@@ -464,6 +469,8 @@ async function loadBook(book, { autoPlay = false } = {}) {
     persistCurrentProgress({ forceIdb: true });
   }
 
+  closeBottomDock({ immediate: true });
+
   state.isRestoring = true;
   state.activeBook = book;
   state.pendingSeekTime = Math.max(0, Number(book.currentTime) || 0);
@@ -840,6 +847,39 @@ function renderBookmarksList() {
   }
 }
 
+/* ---------- Collapsible Bottom Dock ---------- */
+
+function openBottomDock() {
+  if (!state.activeBook || state.dockOpen) return;
+  clearTimeout(state.dockCloseTimer);
+  state.dockOpen = true;
+  els.bottomDockPanel.hidden = false;
+  els.bottomDockPanel.setAttribute('aria-hidden', 'false');
+  els.dockToggleBtn.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => {
+    if (state.dockOpen) {
+      els.bottomDockPanel.classList.add('is-open');
+    }
+  });
+}
+
+function closeBottomDock({ immediate = false } = {}) {
+  clearTimeout(state.dockCloseTimer);
+  state.dockOpen = false;
+  els.bottomDockPanel.classList.remove('is-open');
+  els.bottomDockPanel.setAttribute('aria-hidden', 'true');
+  els.dockToggleBtn.setAttribute('aria-expanded', 'false');
+  if (immediate) {
+    els.bottomDockPanel.hidden = true;
+    return;
+  }
+  state.dockCloseTimer = setTimeout(() => {
+    if (!state.dockOpen) {
+      els.bottomDockPanel.hidden = true;
+    }
+  }, 240);
+}
+
 /* ---------- Sheets & Modal ---------- */
 
 function syncBackdrop() {
@@ -863,6 +903,7 @@ function openSheet(sheetId, openerEl = null) {
     return;
   }
 
+  closeBottomDock({ immediate: true });
   closeAllSheets({ restoreFocus: false });
 
   state.openSheetId = sheetId;
@@ -1069,6 +1110,7 @@ async function handleDeleteBook(bookId) {
     state.books = state.books.filter((b) => b.id !== bookId);
 
     if (wasActive) {
+      closeBottomDock({ immediate: true });
       els.audio.pause();
       els.audio.removeAttribute('src');
       els.audio.load();
@@ -1172,6 +1214,10 @@ function bindEvents() {
 
   // Full-stage Play/Pause tap target
   els.playStage.addEventListener('click', togglePlayPause);
+
+  // Collapsible bottom dock arrow controls
+  els.dockToggleBtn.addEventListener('click', openBottomDock);
+  els.dockCloseBtn.addEventListener('click', () => closeBottomDock());
 
   // Scrubber seeking
   els.scrubber.addEventListener('input', () => {
@@ -1281,6 +1327,8 @@ function bindEvents() {
         closeBookmarkModal();
       } else if (state.openSheetId) {
         closeAllSheets();
+      } else if (state.dockOpen) {
+        closeBottomDock();
       }
       return;
     }

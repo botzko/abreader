@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <div class="app-shell">
@@ -121,8 +121,35 @@
           </div>
         </button>
 
-        <!-- Minimal Bottom Dock (isolated from play/pause stage) -->
-        <div class="bottom-dock">
+        <!-- Compact toggle arrow to reveal bottom controls -->
+        <div class="dock-toggle-bar">
+          <button
+            type="button"
+            id="dock-toggle-btn"
+            class="dock-toggle-btn"
+            aria-expanded="false"
+            aria-controls="bottom-dock-panel"
+            aria-label="Покажи контролите"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 15l6-6 6 6"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Collapsible Bottom Dock Panel (hidden by default) -->
+        <div id="bottom-dock-panel" class="bottom-dock-panel" aria-hidden="true" hidden>
+          <button
+            type="button"
+            id="dock-close-btn"
+            class="dock-toggle-btn dock-close-btn"
+            aria-label="Скрий контролите"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 15l6-6 6 6"/>
+            </svg>
+          </button>
+
           <div class="scrubber-wrap">
             <input type="range" id="progress-scrubber" class="progress-scrubber" min="0" max="100" step="0.1" value="0" aria-label="Позиция в книгата">
           </div>
@@ -241,6 +268,6 @@
     <audio id="audio-player" preload="metadata" playsinline></audio>
   </div>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>
