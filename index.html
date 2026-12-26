@@ -103,16 +103,11 @@
               <circle id="dial-progress" class="dial-progress" cx="130" cy="130" r="112" transform="rotate(-90 130 130)"/>
             </svg>
             <div class="dial-center">
-              <span class="dial-icon-wrap">
-                <svg id="play-icon" class="dial-icon" viewBox="0 0 24 24">
-                  <path d="M7 5v14l12-7z"/>
-                </svg>
-                <svg id="pause-icon" class="dial-icon" viewBox="0 0 24 24" hidden>
-                  <rect x="6" y="5" width="4" height="14" rx="1"/>
-                  <rect x="14" y="5" width="4" height="14" rx="1"/>
-                </svg>
-              </span>
-              <span id="play-state-label" class="play-state-label">Докосни за пускане</span>
+              <div class="voice-bars" aria-hidden="true">
+                <span class="voice-bar voice-bar--1"></span>
+                <span class="voice-bar voice-bar--2"></span>
+                <span class="voice-bar voice-bar--3"></span>
+              </div>
             </div>
           </div>
 

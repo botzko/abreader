@@ -58,9 +58,6 @@ const els = {
   playStage: document.getElementById('play-stage'),
   bookTitle: document.getElementById('book-title'),
   dialProgress: document.getElementById('dial-progress'),
-  playIcon: document.getElementById('play-icon'),
-  pauseIcon: document.getElementById('pause-icon'),
-  playStateLabel: document.getElementById('play-state-label'),
   currentTime: document.getElementById('current-time'),
   totalDuration: document.getElementById('total-duration'),
   progressPercent: document.getElementById('progress-percent'),
@@ -625,21 +622,7 @@ function updatePlaybackUI(previewTime = null) {
   const isPlaying = !els.audio.paused && !els.audio.ended;
   els.playStage.classList.toggle('is-playing', isPlaying);
   els.playStage.setAttribute('aria-pressed', String(isPlaying));
-  if (isPlaying) {
-    els.playIcon.setAttribute('hidden', '');
-    els.pauseIcon.removeAttribute('hidden');
-    els.playStateLabel.textContent = 'Слушаш';
-  } else {
-    els.playIcon.removeAttribute('hidden');
-    els.pauseIcon.setAttribute('hidden', '');
-    if (duration > 0 && time >= duration - 0.5) {
-      els.playStateLabel.textContent = 'Изслушана';
-    } else if (time > 0.5) {
-      els.playStateLabel.textContent = 'На пауза';
-    } else {
-      els.playStateLabel.textContent = 'Докосни за пускане';
-    }
-  }
+  els.playStage.setAttribute('aria-label', isPlaying ? 'Пауза' : 'Пусни');
 
   updateDeltaReadout(time);
 }
