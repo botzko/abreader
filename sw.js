@@ -1,10 +1,10 @@
-const CACHE_NAME = 'tom-shell-v2';
+const CACHE_NAME = 'tom-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './db.js',
-  './app.js',
+  './styles.css?v=3',
+  './db.js?v=3',
+  './app.js?v=3',
   './manifest.json',
   './icons/favicon.svg',
   './icons/icon-192.png',
@@ -63,10 +63,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin network-first with cache fallback
+  // Same-origin network-first (bypassing stale HTTP cache) with offline fallback
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.ok && response.type === 'basic') {
             const copy = response.clone();

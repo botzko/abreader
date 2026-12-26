@@ -8,6 +8,9 @@ const STORE_BOOKMARKS = 'bookmarks';
 let dbPromise = null;
 
 export function openDB() {
+  if (typeof indexedDB === 'undefined') {
+    return Promise.reject(new Error('IndexedDB не се поддържа от този браузър.'));
+  }
   if (dbPromise) return dbPromise;
 
   dbPromise = new Promise((resolve, reject) => {
@@ -45,6 +48,7 @@ export function openDB() {
     };
 
     request.onblocked = () => {
+      dbPromise = null;
       reject(new Error('Базата данни е блокирана от друг прозорец.'));
     };
   });

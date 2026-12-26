@@ -9,7 +9,7 @@ import {
   getBookmarksByBook,
   updateBookmarkName,
   deleteBookmark
-} from './db.js';
+} from './db.js?v=3';
 
 const STORAGE_KEY = 'tom_playback_state';
 const DIAL_CIRCUMFERENCE = 2 * Math.PI * 112; // 703.71675...
@@ -1017,6 +1017,13 @@ async function handleFilesSelected(fileList) {
         : `Запазване на ${file.name}…`;
 
       const duration = await probeAudioDuration(file);
+      let storedBlob = file;
+      try {
+        const buf = await file.arrayBuffer();
+        storedBlob = new Blob([buf], { type: file.type || 'audio/mpeg' });
+      } catch {
+        // Fallback to raw File if memory pressure prevents copying bytes
+      }
       const record = await addBook({
         id: generateId('book'),
         title: cleanTitleFromFilename(file.name),
@@ -1024,7 +1031,7 @@ async function handleFilesSelected(fileList) {
         fileSize: file.size,
         mimeType: file.type || 'audio/mpeg',
         duration,
-        blob: file
+        blob: storedBlob
       });
 
       if (!firstImported) firstImported = record;
@@ -1244,6 +1251,14 @@ function bindEvents() {
     updateMediaSessionPositionState();
   });
 
+  els.audio.addEventListener('error', () => {
+    if (!state.activeBook) return;
+    state.isRestoring = false;
+    state.pendingSeekTime = null;
+    updatePlaybackUI();
+    showToast('Аудио файлът не може да бъде прочетен. Опитай да го добавиш отново.');
+  });
+
   // Background / lifecycle persistence (NEVER pause audio here!)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -1315,7 +1330,7 @@ function bindEvents() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
 }
 
@@ -1335,14 +1350,23 @@ async function init() {
     if (state.books.length > 0) {
       const targetBook =
         state.books.find((b) => b.id === savedActiveBookId) || state.books[0];
-      await loadBook(targetBook, { autoPlay: false });
+      try {
+        await loadBook(targetBook, { autoPlay: false });
+      } catch (loadErr) {
+        console.error('Load book error:', loadErr);
+        state.isRestoring = false;
+        state.pendingSeekTime = null;
+        updateViewVisibility();
+        showToast('Проблем при зареждане на книгата. Отвори библиотеката.');
+      }
     } else {
       updateViewVisibility();
     }
   } catch (err) {
     console.error('Init error:', err);
     updateViewVisibility();
-    showToast('Възникна проблем при зареждане на библиотеката.');
+    const reason = err?.name ? ` (${err.name})` : '';
+    showToast(`Възникна проблем при зареждане на библиотеката${reason}.`);
   }
 }
 
